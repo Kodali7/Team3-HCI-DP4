@@ -3,7 +3,7 @@ import { StyleSheet, Text, View, Pressable, ScrollView, Modal, TextInput, Keyboa
 import { Feather } from '@react-native-vector-icons/feather';
 import { COLORS } from '../theme';
 
-export default function RestockScreen({ items, contacts, setContacts, vendors, setVendors, onViewInventory }) {
+export default function RestockScreen({ items, contacts, setContacts, vendors, setVendors, createOrder, onViewInventory }) {
   const [step, setStep] = useState(null);
   const [kind, setKind] = useState('contact');
   const [selected, setSelected] = useState(null);
@@ -19,6 +19,16 @@ export default function RestockScreen({ items, contacts, setContacts, vendors, s
   const validPhone = /^[+\d\s().-]+$/.test(phone) && phone.replace(/\D/g, '').length >= 7 && phone.replace(/\D/g, '').length <= 15;
   const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   const validPerson = validName && validPhone && validEmail;
+  const [orderQuantities, setOrderQuantities] = useState({});
+  const [orderError, setOrderError] = useState('');
+
+  const startVendorOrder = () => {
+    const quantities = {};
+    lowItems.forEach((item) => {quantities[item.id] = String(Number((item.min-item.stock).toFixed(3)));});
+    setOrderQuantities(quantities);
+    setOrderError('');
+    openList('vendor');
+  };
 
   const openList = (nextKind) => {
     setKind(nextKind);
@@ -34,9 +44,41 @@ export default function RestockScreen({ items, contacts, setContacts, vendors, s
   };
 
   const send = () => {
-    if (!selected || lowItems.length === 0) return;
-    // DP4 prototype: record the confirmation locally; no SMS or order is transmitted.
-    setReceipt({ name: selected.name, count: lowItems.length, notes: notes.trim() });
+    if (!selected) return;
+
+    if (kind === 'contact') {
+      if (lowItems.length === 0) return;
+
+      setReceipt({name: selected.name, count: lowItems.length, notes: '',});
+      setStep('sent');
+      return;
+    }
+
+    const orderedItems = [];
+
+    for (const item of items){
+      const value = (orderQuantities[item.id] ?? '').trim();
+      if (!value) continue;
+
+      const quantity = Number(value);
+
+      if (!Number.isFinite(quantity) || quantity <= 0) {
+        setOrderError(`Enter a positive quantity for ${item.name}.`);
+        return;
+      }
+
+      orderedItems.push({id: item.id, name: item.name, unit: item.unit, quantity,});
+    }
+
+    if (orderedItems.length == 0) {
+      setOrderError('Enter a quantity for at least one ingredient.');
+      return;
+    }
+
+    createOrder({ vendor: selected, items: orderedItems, note: notes,});
+
+    setReceipt({name: selected.name, count: orderedItems.length, notes: notes.trim(),});
+
     setStep('sent');
   };
 
@@ -59,24 +101,39 @@ export default function RestockScreen({ items, contacts, setContacts, vendors, s
             </View>
           </View>
         ))}
-        {lowItems.length === 0 ? (
+        {lowItems.length === 0 && (
           <View style={styles.empty}>
             <Text style={styles.name}>You're stocked up</Text>
-            <Text style={styles.muted}>All ingredients meet their minimum stock levels.</Text>
-            <Pressable style={styles.button} onPress={onViewInventory} accessibilityRole="button">
+            <Text style={styles.muted}>
+              All ingredients at minimum stock levels.
+            </Text>
+            <Pressable
+              style={styles.button}
+              onPress={onViewInventory}
+              accessibilityRole="button"
+            >
               <Text style={styles.buttonLabel}>View Inventory</Text>
             </Pressable>
           </View>
-        ) : (
-          <View style={styles.actions}>
-            <Pressable style={styles.button} onPress={() => openList('contact')} accessibilityRole="button">
+        )}
+        <View style={styles.actions}>
+          {lowItems.length > 0 && (
+            <Pressable
+              style={styles.button}
+              onPress={() => openList('contact')}
+              accessibilityRole="button"
+            >
               <Text style={styles.buttonLabel}>Text List</Text>
             </Pressable>
-            <Pressable style={styles.button} onPress={() => openList('vendor')} accessibilityRole="button">
-              <Text style={styles.buttonLabel}>Send Order</Text>
-            </Pressable>
-          </View>
-        )}
+          )}
+          <Pressable
+            style={styles.button}
+            onPress={startVendorOrder}
+            accessibilityRole="button"
+          >
+            <Text style={styles.buttonLabel}>Send Order</Text>
+          </Pressable>
+        </View>
       </ScrollView>
       <Modal visible={step !== null} transparent animationType="fade" onRequestClose={() => setStep(null)}>
         <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
@@ -134,7 +191,19 @@ export default function RestockScreen({ items, contacts, setContacts, vendors, s
                 </>}
                 {step === 'preview' && <>
                   <Text style={styles.label}>Order List:</Text>
-                  {lowItems.map((item) => <Text key={item.id} style={styles.contactDetail}>{item.name}: {Number((item.min - item.stock).toFixed(3))} {item.unit}</Text>)}
+                  <Text style = {styles.muted}>Enter the quantity for each ingredient you want to order. If you do not want to order an ingredient, leave it blank.</Text>
+                  {items.map((item) => (<View key={item.id}>
+                    <Text style={styles.label}> {item.name} ({item.unit}) </Text>
+                    <TextInput style={styles.input} 
+                    value={orderQuantities[item.id] ?? ''} 
+                    onChangeText = {(value) => {setOrderQuantities((previous) => ({...previous, [item.id]: value,})); setOrderError('');}}
+                    keyboardType="decimal-pad"
+                    accessibilityLabel={`Order quantity for ${item.name}`}
+                    placeholder="Not ordering"/>
+                  </View>))}
+
+                  {!!orderError && ( <Text style={styles.error} accessibilityLiveRegion="polite"> {orderError} </Text>)}
+
                   <Text style={styles.label}>Note:</Text>
                   <TextInput style={[styles.input, styles.note]} multiline value={notes} onChangeText={setNotes} placeholder="Add a note (optional)" accessibilityLabel="Order note" maxLength={500} />
                   <View style={styles.actions}>
@@ -155,7 +224,6 @@ export default function RestockScreen({ items, contacts, setContacts, vendors, s
               {step === 'sent' && <>
                 <View style={styles.personHeading}><Feather name="user" size={18} color={COLORS.primary} /><Text style={[styles.name, styles.info]}>{receipt?.name}</Text></View>
                 <View style={styles.success}><Feather name="check" size={22} color={COLORS.primary} /><Text style={styles.name}>{kind === 'contact' ? 'Text Sent!' : 'Order Sent!'}</Text></View>
-                <Text style={styles.muted}>Demo confirmation for {receipt?.count} {receipt?.count === 1 ? 'ingredient' : 'ingredients'}.</Text>
                 {!!receipt?.notes && <Text style={styles.contactDetail}>Note: {receipt.notes}</Text>}
                 <Pressable style={styles.centerButton} accessibilityRole="button" onPress={() => setStep(null)}><Text style={styles.buttonLabel}>Done</Text></Pressable>
               </>}

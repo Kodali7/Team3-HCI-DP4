@@ -138,6 +138,7 @@ export default function App() {
           setContacts={setContacts}
           vendors={vendors}
           setVendors={setVendors}
+          createOrder={createOrder}
           onViewInventory={() => setActiveTab('inventory')}
         />
       )}
