@@ -135,6 +135,7 @@ export default function App() {
       {activeTab === 'restock' && (
         <RestockScreen
           items={items}
+          orders={orders}
           contacts={contacts}
           setContacts={setContacts}
           vendors={vendors}

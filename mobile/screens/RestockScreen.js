@@ -3,7 +3,7 @@ import { StyleSheet, Text, View, Pressable, ScrollView, Modal, TextInput, Keyboa
 import { Feather } from '@react-native-vector-icons/feather';
 import { COLORS } from '../theme';
 
-export default function RestockScreen({ items, contacts, setContacts, vendors, setVendors, createOrder, onViewInventory, onViewOrders,}) {
+export default function RestockScreen({ items, orders, contacts, setContacts, vendors, setVendors, createOrder, onViewInventory, onViewOrders,}) {
   const [step, setStep] = useState(null);
   const [kind, setKind] = useState('contact');
   const [selected, setSelected] = useState(null);
@@ -13,6 +13,14 @@ export default function RestockScreen({ items, contacts, setContacts, vendors, s
   const [notes, setNotes] = useState('');
   const [receipt, setReceipt] = useState(null);
   const lowItems = items.filter((item) => item.stock < item.min);
+  const pendingQuantities = {};
+  orders.filter((order) => order.status === 'pending')
+    .forEach((order) => {
+      order.items.forEach((item) => {pendingQuantities[item.id] = (pendingQuantities[item.id] ?? 0) + item.quantity;});
+    }
+  );
+  const needsOrdering = lowItems.filter((item) => !pendingQuantities[item.id]);
+  const orderedLowItems = lowItems.filter((item)=>pendingQuantities[item.id]>0);
   const people = kind === 'contact' ? contacts : vendors;
   const setPeople = kind === 'contact' ? setContacts : setVendors;
   const validName = name.trim().length > 0;
@@ -21,12 +29,22 @@ export default function RestockScreen({ items, contacts, setContacts, vendors, s
   const validPerson = validName && validPhone && validEmail;
   const [orderQuantities, setOrderQuantities] = useState({});
   const [orderError, setOrderError] = useState('');
+  const [duplicateItems, setDuplicateItems] = useState([]);
+  const [pendingSubmission, setPendingSubmission] = useState(null);
 
   const startVendorOrder = () => {
     const quantities = {};
-    lowItems.forEach((item) => {quantities[item.id] = String(Number((item.min-item.stock).toFixed(3)));});
+    lowItems.forEach((item) => {
+      const pending = pendingQuantities[item.id] ?? 0;
+      const uncovered = Number((item.min - item.stock - pending).toFixed(3));
+      if (uncovered > 0) {
+        quantities[item.id] = String(uncovered);
+      }
+    });
     setOrderQuantities(quantities);
     setOrderError('');
+    setDuplicateItems([]);
+    setPendingSubmission(null);
     openList('vendor');
   };
 
@@ -41,6 +59,14 @@ export default function RestockScreen({ items, contacts, setContacts, vendors, s
     if (!validPerson) return;
     setPeople((prev) => [...prev, { id: `${kind}-${Date.now()}`, name: name.trim(), phone: phone.trim(), email: email.trim() }]);
     setStep('list');
+  };
+
+  const submitVendorOrder = (submission) => {
+    createOrder({vendor: submission.vendor, items: submission.items, note: submission.note,});
+    setReceipt({name: submission.vendor.name, count: submission.items.length, notes: submission.note.trim(),});
+    setPendingSubmission(null);
+    setDuplicateItems([]);
+    setStep('sent');
   };
 
   const send = () => {
@@ -75,31 +101,45 @@ export default function RestockScreen({ items, contacts, setContacts, vendors, s
       return;
     }
 
-    createOrder({ vendor: selected, items: orderedItems, note: notes,});
+    const submission = {vendor: selected, items: orderedItems, note: notes,};
+    const duplicates = orderedItems.filter((item) => (pendingQuantities[item.id] ?? 0) > 0);
 
-    setReceipt({name: selected.name, count: orderedItems.length, notes: notes.trim(),});
+    if (duplicates.length > 0) {
+      setDuplicateItems(duplicates);
+      setPendingSubmission(submission);
+      setStep('duplicateWarning');
+      return;
+    }
 
-    setStep('sent');
+    submitVendorOrder(submission);
   };
 
   const title = step === 'list' ? (kind === 'contact' ? 'Contact List' : 'Vendor List')
     : step === 'add' ? (kind === 'contact' ? 'New Contact' : 'New Vendor')
-    : step === 'preview' ? `Order to ${selected?.name}` : 'Contact Info';
+    : step === 'preview' ? `Order to ${selected?.name}` : step === 'duplicateWarning' ? 'Duplicate Order Warning' : 'Contact Info';
 
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Restock List</Text>
       <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
-        {lowItems.map((item) => (
-          <View key={item.id} style={styles.card}>
-            <View style={styles.image}><Feather name="image" size={22} color={COLORS.primary} /></View>
-            <View style={styles.info}>
-              <Text style={styles.name}>{item.name}</Text>
-              <Text style={styles.detail}>current stock: {item.stock} {item.unit}</Text>
-              <Text style={styles.detail}>minimum stock: {item.min} {item.unit}</Text>
-              <Text style={styles.detail}>needed: {Number((item.min - item.stock).toFixed(3))} {item.unit}</Text>
+        {[{ title: 'Needs Ordering', ingredients: needsOrdering }, { title: 'Ordered', ingredients: orderedLowItems },].map(({ title, ingredients }) => (
+          ingredients.length > 0 && (
+            <View key={title}> 
+              <Text style={styles.sectionTitle}>{title}</Text>
+              {ingredients.map((item) => (
+                <View key={item.id} style={styles.card}>
+                  <View style={styles.image}><Feather name="image" size={22} color={COLORS.primary} /></View>
+                  <View style={styles.info}>
+                    <Text style={styles.name}>{item.name}</Text>
+                    <Text style={styles.detail}>current stock: {item.stock} {item.unit}</Text>
+                    <Text style={styles.detail}>minimum stock: {item.min} {item.unit}</Text>
+                    <Text style={styles.detail}>needed: {Number((item.min - item.stock).toFixed(3))} {item.unit}</Text>
+                    {title === 'Ordered' && (<Text style={styles.detail}>pending: {Number(pendingQuantities[item.id].toFixed(3))} {item.unit}</Text>)}
+                  </View>
+                </View>
+              ))}
             </View>
-          </View>
+          )
         ))}
         {lowItems.length === 0 && (
           <View style={styles.empty}>
@@ -228,6 +268,36 @@ export default function RestockScreen({ items, contacts, setContacts, vendors, s
                   }}><Text style={styles.error}>Delete</Text></Pressable>
                 </View>
               </>}
+              {step === 'duplicateWarning' && (
+                <>
+                  <Text style={styles.name}>Ingredients have already been ordered!</Text>
+                  <Text style={styles.muted}>Ingredients already in a pending order:</Text>
+                  {duplicateItems.map((item) => (
+                    <Text key={item.id} style={styles.contactDetail}>{item.name}: {Number(pendingQuantities[item.id].toFixed(3))}{' '}{item.unit} pending</Text>
+                  ))}
+                  <Text style={styles.muted}>Go back or send order anyways.</Text>
+
+                  <View style={styles.actions}>
+                    <Pressable 
+                      style={styles.outline}
+                      onPress={() => setStep('preview')}
+                      accessibilityRole='button'
+                    >
+                      <Text>Go Back</Text>
+                    </Pressable>
+
+                    <Pressable
+                      style={styles.button}
+                      onPress={() => {
+                        if (pendingSubmission) submitVendorOrder(pendingSubmission);
+                      }}
+                      accessibilityRole='button'
+                    >
+                      <Text style={styles.buttonLabel}>Send</Text>
+                    </Pressable>
+                  </View>
+                </>
+              )}
               {step === 'sent' && <>
                 <View style={styles.personHeading}><Feather name="user" size={18} color={COLORS.primary} /><Text style={[styles.name, styles.info]}>{receipt?.name}</Text></View>
                 <View style={styles.success}><Feather name="check" size={22} color={COLORS.primary} /><Text style={styles.name}>{kind === 'contact' ? 'Text Sent!' : 'Order Sent!'}</Text></View>
@@ -275,4 +345,5 @@ const styles = StyleSheet.create({
   success: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 16 },
   back: { alignItems: 'center', padding: 12, marginTop: 4 },
   empty: { gap: 12 },
+  sectionTitle: { fontSize: 19, fontWeight: '700', color: COLORS.text, marginBottom: 10, marginTop: 8,},
 });
