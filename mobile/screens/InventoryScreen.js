@@ -83,7 +83,7 @@ export default function InventoryScreen({ items, setItems, restock = false, onVi
                   <Text style={styles.detail}>minimum stock: {item.min} {item.unit}</Text>
                 </View>
                 <Pressable style={styles.dots} onPress={() => openEditor(item)} accessibilityLabel={`Edit ${item.name}`}>
-                  <Feather name="more-vertical" size={18} color={COLORS.text} />
+                  <Feather name="edit-2" size={18} color={COLORS.text} />
                 </Pressable>
               </View>
 
