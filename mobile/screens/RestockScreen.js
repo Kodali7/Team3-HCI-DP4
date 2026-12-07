@@ -3,7 +3,7 @@ import { StyleSheet, Text, View, Pressable, ScrollView, Modal, TextInput, Keyboa
 import { Feather } from '@react-native-vector-icons/feather';
 import { COLORS } from '../theme';
 
-export default function RestockScreen({ items, contacts, setContacts, vendors, setVendors, createOrder, onViewInventory }) {
+export default function RestockScreen({ items, contacts, setContacts, vendors, setVendors, createOrder, onViewInventory, onViewOrders,}) {
   const [step, setStep] = useState(null);
   const [kind, setKind] = useState('contact');
   const [selected, setSelected] = useState(null);
@@ -134,6 +134,13 @@ export default function RestockScreen({ items, contacts, setContacts, vendors, s
             <Text style={styles.buttonLabel}>Send Order</Text>
           </Pressable>
         </View>
+        <Pressable 
+          style={styles.centerButton}
+          onPress={onViewOrders}
+          accessibilityRole="button"
+        >
+          <Text style={styles.buttonLabel}>View Orders</Text>
+        </Pressable>
       </ScrollView>
       <Modal visible={step !== null} transparent animationType="fade" onRequestClose={() => setStep(null)}>
         <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>

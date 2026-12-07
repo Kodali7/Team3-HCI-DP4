@@ -7,6 +7,7 @@ import TruckManagementScreen from './screens/TruckManagementScreen';
 import InventoryScreen from './screens/InventoryScreen';
 import DishScreen, { INITIAL_DISHES } from './screens/DishScreen';
 import RestockScreen from './screens/RestockScreen';
+import OrderTrackingScreen from './screens/OrderTrackingScreen'
 import { COLORS } from './theme';
 
 // Kept here so inventory changes survive switching tabs
@@ -140,6 +141,16 @@ export default function App() {
           setVendors={setVendors}
           createOrder={createOrder}
           onViewInventory={() => setActiveTab('inventory')}
+          onViewOrders={() => setActiveTab('orders')}
+        />
+      )}
+      {activeTab === 'orders' && (
+        <OrderTrackingScreen
+          orders={orders}
+          items={items}
+          onCancelOrder={cancelOrder}
+          onReceiveOrder={receiveOrder}
+          onBack={() => setActiveTab('restock')}
         />
       )}
       <BottomNav activeTab={activeTab} onTabPress={setActiveTab} />
