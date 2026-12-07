@@ -31,6 +31,8 @@ export default function RestockScreen({ items, orders, contacts, setContacts, ve
   const [orderError, setOrderError] = useState('');
   const [duplicateItems, setDuplicateItems] = useState([]);
   const [pendingSubmission, setPendingSubmission] = useState(null);
+  const [failedSubmission, setFailedSubmission] = useState(null);
+  const [simulateFailure, setSimulateFailure] = useState(false);
 
   const startVendorOrder = () => {
     const quantities = {};
@@ -61,22 +63,39 @@ export default function RestockScreen({ items, orders, contacts, setContacts, ve
     setStep('list');
   };
 
-  const submitVendorOrder = (submission) => {
-    createOrder({vendor: submission.vendor, items: submission.items, note: submission.note,});
-    setReceipt({name: submission.vendor.name, count: submission.items.length, notes: submission.note.trim(),});
+  const attemptSubmission = (submission) => {
+    if (simulateFailure) {
+      setSimulateFailure(false);
+      setFailedSubmission(submission);
+      setStep('sendError');
+      return;
+    }
+
+    if (submission.type === 'vendor') {
+      createOrder({vendor: submission.recipient, items: submission.items, note: submission.note,});
+    }
+
+    setReceipt({type: submission.type, recipient: { ...submission.recipient }, items: submission.items.map((item) => ({ ...item })), note: submission.note,});
+    setFailedSubmission(null);
     setPendingSubmission(null);
     setDuplicateItems([]);
     setStep('sent');
   };
 
+  const submitVendorOrder = (submission) => {
+    attemptSubmission({type: 'vendor', recipient: { ...submission.vendor }, items: submission.items.map((item) => ({ ...item })), note: submission.note.trim(),});
+  };
+
   const send = () => {
     if (!selected) return;
 
-    if (kind === 'contact') {
+    if (kind === 'contact'){
       if (lowItems.length === 0) return;
 
-      setReceipt({name: selected.name, count: lowItems.length, notes: '',});
-      setStep('sent');
+      attemptSubmission({type: 'contact', recipient: {...selected}, items: lowItems.map((item) => ({
+        id: item.id, name: item.name, unit: item.unit, quantity: Number((item.min - item.stock).toFixed(3)), stock: item.stock, min: item.min,})),
+      note: '',});
+
       return;
     }
 
@@ -114,9 +133,8 @@ export default function RestockScreen({ items, orders, contacts, setContacts, ve
     submitVendorOrder(submission);
   };
 
-  const title = step === 'list' ? (kind === 'contact' ? 'Contact List' : 'Vendor List')
-    : step === 'add' ? (kind === 'contact' ? 'New Contact' : 'New Vendor')
-    : step === 'preview' ? `Order to ${selected?.name}` : step === 'duplicateWarning' ? 'Duplicate Order Warning' : 'Contact Info';
+  const title = step === 'list' ? (kind === 'contact' ? 'Contact List' : 'Vendor List') : step === 'add' ? (kind === 'contact' ? 'New Contact' : 'New Vendor')
+      : step === 'preview' ? `Order to ${selected?.name}` : step === 'duplicateWarning' ? 'Duplicate Order Warning' : step === 'sendError' ? 'Send Failed' : 'Contact Info';
 
   return (
     <View style={styles.container}>
@@ -228,6 +246,16 @@ export default function RestockScreen({ items, orders, contacts, setContacts, ve
                   <Text style={styles.contactDetail}>Phone: {selected.phone}</Text>
                   <Text style={styles.contactDetail}>Email: {selected.email}</Text>
                   {kind === 'contact' && <Text style={styles.muted}>Text the current Restock List ({lowItems.length} {lowItems.length === 1 ? 'ingredient' : 'ingredients'}).</Text>}
+                  {kind === 'contact' && (
+                    <Pressable
+                      style={styles.outline}
+                      onPress={() => setSimulateFailure((previous) => !previous)}
+                      accessibilityRole = "button"
+                      accessibilityState={{selected: simulateFailure}}
+                    >
+                      <Text>{simulateFailure ? 'Next send will fail' : "Simulate a failed send"}</Text>
+                    </Pressable>
+                  )}
                   <View style={styles.actions}>
                     <Pressable style={styles.deleteButton} accessibilityRole="button" onPress={() => setStep('delete')}><Text style={styles.error}>Delete</Text></Pressable>
                     <Pressable style={styles.button} accessibilityRole="button" onPress={() => kind === 'contact' ? send() : setStep('preview')}>
@@ -253,6 +281,14 @@ export default function RestockScreen({ items, orders, contacts, setContacts, ve
 
                   <Text style={styles.label}>Note:</Text>
                   <TextInput style={[styles.input, styles.note]} multiline value={notes} onChangeText={setNotes} placeholder="Add a note (optional)" accessibilityLabel="Order note" maxLength={500} />
+                  <Pressable
+                    style={styles.outline}
+                    onPress={() => setSimulateFailure((previous) => !previous)}
+                    accessibilityRole = "button"
+                    accessibilityState={{selected: simulateFailure}}
+                  >
+                    <Text>{simulateFailure ? 'Next send will fail' : "Simulate a failed send"}</Text>
+                  </Pressable>
                   <View style={styles.actions}>
                     <Pressable style={styles.deleteButton} onPress={() => setStep('info')} accessibilityRole="button"><Text style={styles.error}>Cancel</Text></Pressable>
                     <Pressable style={styles.button} onPress={send} accessibilityRole="button"><Text style={styles.buttonLabel}>Send</Text></Pressable>
@@ -298,12 +334,58 @@ export default function RestockScreen({ items, orders, contacts, setContacts, ve
                   </View>
                 </>
               )}
-              {step === 'sent' && <>
-                <View style={styles.personHeading}><Feather name="user" size={18} color={COLORS.primary} /><Text style={[styles.name, styles.info]}>{receipt?.name}</Text></View>
-                <View style={styles.success}><Feather name="check" size={22} color={COLORS.primary} /><Text style={styles.name}>{kind === 'contact' ? 'Text Sent!' : 'Order Sent!'}</Text></View>
-                {!!receipt?.notes && <Text style={styles.contactDetail}>Note: {receipt.notes}</Text>}
-                <Pressable style={styles.centerButton} accessibilityRole="button" onPress={() => setStep(null)}><Text style={styles.buttonLabel}>Done</Text></Pressable>
-              </>}
+              {step === 'sendError' && (
+                <>
+                  <Text style={styles.error} accessibilityLiveRegion="polite">Send failed.</Text>
+                  <View style={styles.actions}>
+                    <Pressable
+                      style={styles.outline}
+                      onPress={() => {setStep(failedSubmission?.type === 'vendor' ? 'preview' : 'info');}}
+                      accessibilityRole="button"
+                    >
+                      <Text>Go Back</Text>
+                    </Pressable>
+                    <Pressable
+                      style={styles.button}
+                      onPress={() => {if (failedSubmission) attemptSubmission(failedSubmission);}}
+                      accessibilityRole="button"
+                    >
+                      <Text style={styles.buttonLabel}>Retry</Text>
+                    </Pressable>
+                  </View>
+                </>
+              )}
+              {step === 'sent' && receipt && (
+                <>
+                  <View style={styles.personHeading}>
+                    <Feather name="user" size={18} color={COLORS.primary} />
+                    <Text style={[styles.name, styles.info]}>{receipt.recipient.name}</Text>
+                  </View>
+                  <View style={styles.success}>
+                    <Feather name="check" size={22} color={COLORS.primary} />
+                    <Text style={styles.name}>{receipt.type === 'contact' ? 'Text Sent!' : 'Order Sent!'}</Text>
+                  </View>
+                  <Text style={styles.muted}>Confirmed!</Text>
+                  <Text style={styles.label}>{receipt.type === 'contact' ? 'Restock List:' : 'Order List:'}</Text>
+                  {receipt.items.map((item) => (
+                    <View key={item.id} style={styles.card}>
+                      <View style={styles.info}>
+                        <Text style={styles.name}>{item.name}</Text>
+                        {receipt.type === 'contact' && (<Text style={styles.detail}>stock: {item.stock} {item.unit}; minimum: {item.min} {item.unit}</Text>)}
+                        <Text style={styles.detail}>{receipt.type === 'contact' ? 'needed' : 'ordered'}:{' '}{item.quantity} {item.unit}</Text>
+                      </View>
+                    </View>
+                  ))}
+                  {!!receipt.note && (<Text style={styles.contactDetail}>Note: {receipt.note}</Text>)}
+                  <Pressable
+                    style={styles.centerButton}
+                    accessibilityRole="button"
+                    onPress={() => setStep(null)}
+                  >
+                    <Text style={styles.buttonLabel}>Done</Text>
+                  </Pressable>
+                </>
+              )}
               {step !== 'sent'}
             </ScrollView>
           </View>
