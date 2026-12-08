@@ -7,6 +7,7 @@ import UnitDropdown from '../components/UnitDropdown';
 
 export default function InventoryScreen({ items, setItems, restock = false, onViewRestock }) {
   const [message, setMessage] = useState(null);
+  const [stockNotice, setStockNotice] = useState(null);
   const [editing, setEditing] = useState(null);
   const [stockInput, setStockInput] = useState('');
   const [minInput, setMinInput] = useState('');
@@ -39,7 +40,12 @@ export default function InventoryScreen({ items, setItems, restock = false, onVi
     const timer = setTimeout(() => setMessage(null), 3000);
     return () => clearTimeout(timer);
   }, [message]);
+  useEffect(() => {
+    if (!stockNotice) return;
 
+    const timer = setTimeout(() => setStockNotice(null), 4000);
+    return () => clearTimeout(timer);
+  }, [stockNotice]);
   const updateItem = (id, changes) => {
     setItems((prev) => prev.map((item) => (item.id === id ? { ...item, ...changes } : item)));
   };
@@ -51,10 +57,18 @@ export default function InventoryScreen({ items, setItems, restock = false, onVi
   };
 
   const changeStock = (item, direction) => {
+    if (direction < 0 && item.amount > item.stock) return;
+
     const stock = Math.max(0, item.stock + direction * item.amount);
+    const action = direction > 0 ? 'Added' : 'Used';
+
     updateItem(item.id, { stock });
     showStockChange(item, stock, item.min);
-    setToast(`${direction > 0 ? 'Added' : 'Used'} ${item.amount} ${item.unit} of ${item.name}`);
+
+    setStockNotice({
+      text: `${action} ${item.amount} ${item.unit} of ${item.name}. ` +
+        `Current stock: ${stock} ${item.unit}.`,
+    });
   };
 
   const openEditor = (item) => {
@@ -188,6 +202,13 @@ export default function InventoryScreen({ items, setItems, restock = false, onVi
           accessibilityLabel={`${message}. View Restock List`}>
           <Text style={styles.bannerText} accessibilityLiveRegion="polite">{message} · View →</Text>
         </Pressable>
+      )}{stockNotice && (
+        <View style={styles.stockNotice}>
+          <Feather name="check-circle" size={18} color={COLORS.text} />
+          <Text style={styles.stockNoticeText} accessibilityLiveRegion="polite">
+            {stockNotice.text}
+          </Text>
+        </View>
       )}
       <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
         {restock && visibleItems.length === 0 && (
@@ -235,7 +256,7 @@ export default function InventoryScreen({ items, setItems, restock = false, onVi
                   <Pressable style={styles.addButton} onPress={() => changeStock(item, 1)}
                     accessibilityRole="button"
                     accessibilityLabel={`Add ${item.amount} ${item.unit} of ${item.name}`}>
-                    <Text style={styles.saveLabel}>Add</Text>
+                    <Text style={styles.saveLabel}>+ Add stock</Text>
                   </Pressable>
                   <Pressable
                     style={[styles.useButton, item.amount > item.stock && styles.disabledButton]}
@@ -243,7 +264,7 @@ export default function InventoryScreen({ items, setItems, restock = false, onVi
                     disabled={item.amount > item.stock}
                     accessibilityRole="button"
                     accessibilityLabel={`Use ${item.amount} ${item.unit} of ${item.name}`}>
-                    <Text style={styles.useLabel}>Use</Text>
+                    <Text style={styles.useLabel}>− Use stock</Text>
                   </Pressable>
                 </View>
               </View>
@@ -422,10 +443,28 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     padding: 4,
   },
+  stockNotice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginHorizontal: 16,
+    marginBottom: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 8,
+    backgroundColor: COLORS.primaryTint,
+  },
+  stockNoticeText: {
+    flex: 1,
+    color: COLORS.text,
+    fontWeight: '600',
+  },
   cardBottom: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
     marginTop: 12,
   },
   stepper: {
