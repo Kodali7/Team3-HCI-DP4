@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Feather } from '@react-native-vector-icons/feather';
 import { COLORS } from '../theme';
+import { ActivityIndicator, TouchableOpacity as Pressable } from 'react-native';
 
 // Sample recipes: quantities are for one dish, in the inventory's units.
 export const INITIAL_DISHES = [
@@ -56,6 +57,13 @@ export default function DishScreen({ items, setItems, dishes, setDishes }) {
   const [newMinutes, setNewMinutes] = useState('');
   const [newDescription, setNewDescription] = useState('');
   const [quantities, setQuantities] = useState({});
+  const[loading,setLoading] = useState('');
+  // spin the button for a bit, then actually do the thing
+  const load = (name,action) => {
+    if(loading)return;
+    setLoading(name);
+    setTimeout(() => {setLoading('');action();},600);
+  };
 
   const openAddDish = () => {
     setNewName('');
@@ -231,8 +239,8 @@ export default function DishScreen({ items, setItems, dishes, setDishes }) {
                     <Pressable style={styles.outline} onPress={() => setDialog(null)} accessibilityRole="button">
                       <Text style={styles.outlineLabel}>Cancel</Text>
                     </Pressable>
-                    <Pressable style={styles.button} onPress={addDish} accessibilityRole="button">
-                      <Text style={styles.buttonLabel}>Add Dish</Text>
+                    <Pressable style={styles.button} onPress={() => load('add',addDish)} accessibilityRole="button">
+                      {loading === 'add' ? <ActivityIndicator color="white"/> : <Text style={styles.buttonLabel}>Add Dish</Text>}
                     </Pressable>
                   </View>
                 </>
@@ -260,8 +268,8 @@ export default function DishScreen({ items, setItems, dishes, setDishes }) {
                     <Pressable style={styles.outline} onPress={() => setDialog(null)} accessibilityRole="button">
                       <Text style={styles.outlineLabel}>Cancel</Text>
                     </Pressable>
-                    <Pressable style={styles.button} onPress={cookDish} accessibilityRole="button">
-                      <Text style={styles.buttonLabel}>Confirm Cook</Text>
+                    <Pressable style={styles.button} onPress={() => load('cook',cookDish)} accessibilityRole="button">
+                      {loading === 'cook' ? <ActivityIndicator color="white"/> : <Text style={styles.buttonLabel}>Confirm Cook</Text>}
                     </Pressable>
                   </View>
                 </>

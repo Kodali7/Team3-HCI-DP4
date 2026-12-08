@@ -1,6 +1,7 @@
-import { StyleSheet, Text, View, Pressable } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@react-native-vector-icons/feather';
 import { COLORS } from '../theme';
+import { TouchableOpacity as Pressable } from 'react-native';
 
 const TABS = [
   { key: 'inventory', label: 'Inventory', icon: 'clipboard' },

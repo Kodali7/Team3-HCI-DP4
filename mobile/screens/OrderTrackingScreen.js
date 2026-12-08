@@ -1,11 +1,26 @@
-import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View,} from 'react-native';
+import { useEffect, useState } from 'react';
+import { Modal, ScrollView, StyleSheet, Text, View,} from 'react-native';
 import { COLORS } from '../theme'
+import { ActivityIndicator, TouchableOpacity as Pressable } from 'react-native';
 
 export default function OrderTrackingScreen({ orders, items, onCancelOrder, onReceiveOrder, onBack,}) {
     const [selectedId, setSelectedId] = useState(null);
     const [confirmation, setConfirmation] = useState(null);
     const [error, setError] = useState('');
+    const[toast,setToast] = useState('');
+    // hide the toast after 2 seconds
+    useEffect(() => {
+      if(!toast)return;
+      const timer = setTimeout(() => setToast(''),2000);
+      return () => clearTimeout(timer);
+    },[toast]);
+    const[loading,setLoading] = useState('');
+    // spin the button for a bit, then actually do the thing
+    const load = (name,action) => {
+      if(loading)return;
+      setLoading(name);
+      setTimeout(() => {setLoading('');action();},600);
+    };
     const pendingOrders = orders.filter((order) => order.status === 'pending');
     const selected = orders.find((order) => order.id === selectedId);
 
@@ -46,8 +61,10 @@ export default function OrderTrackingScreen({ orders, items, onCancelOrder, onRe
             }
 
             onReceiveOrder(selected.id);
+            setToast('Order received, inventory updated');
         } else if (confirmation === 'cancel') {
             onCancelOrder(selected.id);
+            setToast('Order cancelled');
         }
 
         closeOrder();
@@ -82,6 +99,7 @@ export default function OrderTrackingScreen({ orders, items, onCancelOrder, onRe
                     </Pressable>
                 )))}
             </ScrollView>
+            {toast !== ''&&<Text style={styles.toast}>{toast}</Text>}
 
             <Modal
                 visible={selectedId !== null}
@@ -138,10 +156,10 @@ export default function OrderTrackingScreen({ orders, items, onCancelOrder, onRe
                                             </Pressable>
                                             <Pressable
                                                 style={styles.primaryButton}
-                                                onPress={confirmAction}
+                                                onPress={() => load('confirm',confirmAction)}
                                                 accessibilityRole="button"
                                             >
-                                                <Text style={styles.buttonText}>{confirmation === 'receive' ? 'Confirm Received' : 'Confirm Cancellation'}</Text>
+                                                {loading === 'confirm' ? <ActivityIndicator color="white"/> : <Text style={styles.buttonText}>{confirmation === 'receive' ? 'Confirm Received' : 'Confirm Cancellation'}</Text>}
                                             </Pressable>
                                         </View>
                                     </>) : (
@@ -242,4 +260,5 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     backgroundColor: COLORS.surface,
   },
+  toast:{position:'absolute',bottom:110,alignSelf:'center',backgroundColor:'#1F2937',color:'white',fontWeight:'600',paddingVertical:10,paddingHorizontal:16,borderRadius:20,overflow:'hidden'},
 });

@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View, Pressable, ScrollView, Modal, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
+import { StyleSheet, Text, View, ScrollView, Modal, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
 import { Feather } from '@react-native-vector-icons/feather';
 import { COLORS } from '../theme';
+import { ActivityIndicator, TouchableOpacity as Pressable } from 'react-native';
 
 export default function RestockScreen({ items, orders, contacts, setContacts, vendors, setVendors, createOrder, onViewInventory, onViewOrders,}) {
   const [step, setStep] = useState(null);
@@ -33,6 +34,13 @@ export default function RestockScreen({ items, orders, contacts, setContacts, ve
   const [pendingSubmission, setPendingSubmission] = useState(null);
   const [failedSubmission, setFailedSubmission] = useState(null);
   const [simulateFailure, setSimulateFailure] = useState(false);
+  const[loading,setLoading] = useState('');
+  // spin the button for a bit, then actually do the thing
+  const load = (name,action) => {
+    if(loading)return;
+    setLoading(name);
+    setTimeout(() => {setLoading('');action();},600);
+  };
 
   const startVendorOrder = () => {
     const quantities = {};
@@ -235,8 +243,8 @@ export default function RestockScreen({ items, orders, contacts, setContacts, ve
                 {email.length > 0 && !validEmail && <Text style={styles.error}>Enter a valid email address.</Text>}
                 <View style={styles.actions}>
                   <Pressable style={styles.outline} onPress={() => setStep('list')} accessibilityRole="button"><Text>Cancel</Text></Pressable>
-                  <Pressable style={[styles.button, !validPerson && styles.disabled]} onPress={addPerson} disabled={!validPerson} accessibilityRole="button" accessibilityState={{ disabled: !validPerson }}>
-                    <Text style={styles.buttonLabel}>Add</Text>
+                  <Pressable style={[styles.button, !validPerson && styles.disabled]} onPress={() => load('person',addPerson)} disabled={!validPerson} accessibilityRole="button" accessibilityState={{ disabled: !validPerson }}>
+                    {loading === 'person' ? <ActivityIndicator color="white"/> : <Text style={styles.buttonLabel}>Add</Text>}
                   </Pressable>
                 </View>
               </>}
@@ -258,8 +266,8 @@ export default function RestockScreen({ items, orders, contacts, setContacts, ve
                   )}
                   <View style={styles.actions}>
                     <Pressable style={styles.deleteButton} accessibilityRole="button" onPress={() => setStep('delete')}><Text style={styles.error}>Delete</Text></Pressable>
-                    <Pressable style={styles.button} accessibilityRole="button" onPress={() => kind === 'contact' ? send() : setStep('preview')}>
-                      <Text style={styles.buttonLabel}>{kind === 'contact' ? 'Text' : 'Order'}</Text>
+                    <Pressable style={styles.button} accessibilityRole="button" onPress={() => kind === 'contact' ? load('send',send) : setStep('preview')}>
+                      {loading === 'send' ? <ActivityIndicator color="white"/> : <Text style={styles.buttonLabel}>{kind === 'contact' ? 'Text' : 'Order'}</Text>}
                     </Pressable>
                   </View>
                   <Pressable style={styles.back} onPress={() => setStep('list')} accessibilityRole="button"><Text style={styles.muted}>Back to {kind === 'contact' ? 'contacts' : 'vendors'}</Text></Pressable>
@@ -291,7 +299,7 @@ export default function RestockScreen({ items, orders, contacts, setContacts, ve
                   </Pressable>
                   <View style={styles.actions}>
                     <Pressable style={styles.deleteButton} onPress={() => setStep('info')} accessibilityRole="button"><Text style={styles.error}>Cancel</Text></Pressable>
-                    <Pressable style={styles.button} onPress={send} accessibilityRole="button"><Text style={styles.buttonLabel}>Send</Text></Pressable>
+                    <Pressable style={styles.button} onPress={() => load('send',send)} accessibilityRole="button">{loading === 'send' ? <ActivityIndicator color="white"/> : <Text style={styles.buttonLabel}>Send</Text>}</Pressable>
                   </View>
                 </>}
               </>}
@@ -325,11 +333,11 @@ export default function RestockScreen({ items, orders, contacts, setContacts, ve
                     <Pressable
                       style={styles.button}
                       onPress={() => {
-                        if (pendingSubmission) submitVendorOrder(pendingSubmission);
+                        if (pendingSubmission) load('send',() => submitVendorOrder(pendingSubmission));
                       }}
                       accessibilityRole='button'
                     >
-                      <Text style={styles.buttonLabel}>Send</Text>
+                      {loading === 'send' ? <ActivityIndicator color="white"/> : <Text style={styles.buttonLabel}>Send</Text>}
                     </Pressable>
                   </View>
                 </>
@@ -347,10 +355,10 @@ export default function RestockScreen({ items, orders, contacts, setContacts, ve
                     </Pressable>
                     <Pressable
                       style={styles.button}
-                      onPress={() => {if (failedSubmission) attemptSubmission(failedSubmission);}}
+                      onPress={() => {if (failedSubmission) load('send',() => attemptSubmission(failedSubmission));}}
                       accessibilityRole="button"
                     >
-                      <Text style={styles.buttonLabel}>Retry</Text>
+                      {loading === 'send' ? <ActivityIndicator color="white"/> : <Text style={styles.buttonLabel}>Retry</Text>}
                     </Pressable>
                   </View>
                 </>

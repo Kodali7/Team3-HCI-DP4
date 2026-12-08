@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Alert, StyleSheet, Text, View, Pressable, ScrollView, Modal, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
+import { Alert, StyleSheet, Text, View, ScrollView, Modal, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
 import { Feather } from '@react-native-vector-icons/feather';
 import { COLORS } from '../theme';
+import { ActivityIndicator, TouchableOpacity as Pressable } from 'react-native';
+import UnitDropdown from '../components/UnitDropdown';
 
 export default function InventoryScreen({ items, setItems, restock = false, onViewRestock }) {
   const [message, setMessage] = useState(null);
@@ -16,6 +18,20 @@ export default function InventoryScreen({ items, setItems, restock = false, onVi
   const [newStock, setNewStock] = useState('');
   const [newMin, setNewMin] = useState('');
   const [addError, setAddError] = useState('');
+  const[toast,setToast] = useState('');
+  // hide the toast after 2 seconds
+  useEffect(() => {
+    if(!toast)return;
+    const timer = setTimeout(() => setToast(''),2000);
+    return () => clearTimeout(timer);
+  },[toast]);
+  const[loading,setLoading] = useState('');
+  // spin the button for a bit, then actually do the thing
+  const load = (name,action) => {
+    if(loading)return;
+    setLoading(name);
+    setTimeout(() => {setLoading('');action();},600);
+  };
 
   // Hide the confirmation banner a few seconds after each change
   useEffect(() => {
@@ -38,6 +54,7 @@ export default function InventoryScreen({ items, setItems, restock = false, onVi
     const stock = Math.max(0, item.stock + direction * item.amount);
     updateItem(item.id, { stock });
     showStockChange(item, stock, item.min);
+    setToast(`${direction > 0 ? 'Added' : 'Used'} ${item.amount} ${item.unit} of ${item.name}`);
   };
 
   const openEditor = (item) => {
@@ -57,6 +74,7 @@ export default function InventoryScreen({ items, setItems, restock = false, onVi
     }
     updateItem(editing.id, { stock, min });
     showStockChange(editing, stock, min);
+    setToast(`${editing.name} updated`);
     setEditing(null);
   };
 
@@ -114,6 +132,7 @@ export default function InventoryScreen({ items, setItems, restock = false, onVi
 
     setItems((prev) => [...prev, ingredient]);
     setAdding(false);
+    setToast(`${name} added to inventory`);
 
     if (stock < min) {
       setMessage(`${name} was added to the Restock List`);
@@ -138,6 +157,7 @@ export default function InventoryScreen({ items, setItems, restock = false, onVi
               prev.filter((item) => item.id !== ingredient.id)
             );
             setEditing(null);
+            setToast(`${ingredient.name} deleted`);
           },
         },
       ]
@@ -231,6 +251,7 @@ export default function InventoryScreen({ items, setItems, restock = false, onVi
           );
         })}
       </ScrollView>
+      {toast !== ''&&<Text style={styles.toast}>{toast}</Text>}
       <Modal visible={adding} transparent animationType="fade" onRequestClose={() => setAdding(false)}>
         <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={[styles.modal, styles.formModal]}>
@@ -246,8 +267,7 @@ export default function InventoryScreen({ items, setItems, restock = false, onVi
               <TextInput style={styles.input} value={newName} onChangeText={setNewName}
                 accessibilityLabel="Ingredient name" maxLength={80} />
               <Text style={styles.inputLabel}>Unit:</Text>
-              <TextInput style={styles.input} value={newUnit} onChangeText={setNewUnit}
-                placeholder="e.g. lbs, cans, each" accessibilityLabel="Ingredient unit" maxLength={20} />
+              <UnitDropdown value={newUnit} onChange={setNewUnit}/>
               <Text style={styles.inputLabel}>Current Stock:</Text>
               <TextInput style={styles.input} value={newStock} onChangeText={setNewStock}
                 keyboardType="decimal-pad" accessibilityLabel="Current stock" />
@@ -259,8 +279,8 @@ export default function InventoryScreen({ items, setItems, restock = false, onVi
                 <Pressable style={styles.cancelButton} onPress={() => setAdding(false)} accessibilityRole="button">
                   <Text style={styles.detail}>Cancel</Text>
                 </Pressable>
-                <Pressable style={styles.saveButton} onPress={addIngredient} accessibilityRole="button">
-                  <Text style={styles.saveLabel}>Add Ingredient</Text>
+                <Pressable style={styles.saveButton} onPress={() => load('add',addIngredient)} accessibilityRole="button">
+                  {loading === 'add' ? <ActivityIndicator color="white"/> : <Text style={styles.saveLabel}>Add Ingredient</Text>}
                 </Pressable>
               </View>
             </ScrollView>
@@ -287,8 +307,8 @@ export default function InventoryScreen({ items, setItems, restock = false, onVi
               <Pressable style={styles.deleteButton} onPress={confirmDeleteIngredient} accessibilityRole="button">
                 <Text style={styles.lowText}>Delete</Text>
               </Pressable>
-              <Pressable style={styles.saveButton} onPress={saveItem}>
-                <Text style={styles.saveLabel}>Save</Text>
+              <Pressable style={styles.saveButton} onPress={() => load('save',saveItem)}>
+                {loading === 'save' ? <ActivityIndicator color="white"/> : <Text style={styles.saveLabel}>Save</Text>}
               </Pressable>
             </View>
           </View>
@@ -523,4 +543,5 @@ const styles = StyleSheet.create({
     color: COLORS.surface,
     fontWeight: '600',
   },
+  toast:{position:'absolute',bottom:110,alignSelf:'center',backgroundColor:'#1F2937',color:'white',fontWeight:'600',paddingVertical:10,paddingHorizontal:16,borderRadius:20,overflow:'hidden'},
 });

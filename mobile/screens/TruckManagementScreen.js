@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Modal, ScrollView, StyleSheet, Text, View, Pressable } from 'react-native';
+import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { COLORS } from '../theme';
+import { TouchableOpacity as Pressable } from 'react-native';
 
 export default function TruckManagementScreen({ items = [], onViewRestock }) {
   const [section, setSection] = useState(null);
