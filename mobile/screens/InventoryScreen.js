@@ -77,8 +77,8 @@ export default function InventoryScreen({ items, setItems, restock = false, onVi
       return;
     }
     updateItem(editing.id, { stock, min });
+    setStockNotice({ text: `${editing.name} updated`, low: false });
     showStockChange(editing, stock, min);
-    setToast(`${editing.name} updated`);
     setEditing(null);
   };
 
@@ -136,7 +136,7 @@ export default function InventoryScreen({ items, setItems, restock = false, onVi
 
     setItems((prev) => [...prev, ingredient]);
     setAdding(false);
-    setToast(`${name} added to inventory`);
+    setStockNotice({ text: `${name} added to inventory`, low: false });
 
     if (stock < min) {
       setStockNotice({ text: `${name} was added to the Restock List`, low: true });
@@ -161,7 +161,7 @@ export default function InventoryScreen({ items, setItems, restock = false, onVi
               prev.filter((item) => item.id !== ingredient.id)
             );
             setEditing(null);
-            setToast(`${ingredient.name} deleted`);
+            setStockNotice({ text: `${ingredient.name} deleted`, low: false });
           },
         },
       ]
