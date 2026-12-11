@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Feather } from '@react-native-vector-icons/feather';
 import { COLORS } from '../theme';
@@ -41,17 +41,22 @@ export const INITIAL_DISHES = [
   },
 ];
 
-function unavailableIngredients(dish, items) {
+function batchQuantity(quantity, count) {
+  return Number((quantity * count).toFixed(6));
+}
+
+function unavailableIngredients(dish, items, count = 1) {
   return dish.ingredients.filter((required) => {
     const item = items.find((entry) => entry.id === required.id);
-    return !item || item.stock < item.min || item.stock < required.quantity;
+    return !item || item.stock < item.min || item.stock < batchQuantity(required.quantity, count);
   });
 }
 
 export default function DishScreen({ items, setItems, dishes, setDishes }) {
   const [dialog, setDialog] = useState(null);
   const [selectedDish, setSelectedDish] = useState(null);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState(null);
+  const [cookCount, setCookCount] = useState(1);
   const [error, setError] = useState('');
   const [newName, setNewName] = useState('');
   const [newMinutes, setNewMinutes] = useState('');
@@ -64,6 +69,13 @@ export default function DishScreen({ items, setItems, dishes, setDishes }) {
     setLoading(name);
     setTimeout(() => {setLoading('');action();},600);
   };
+
+  useEffect(() => {
+    if (!message) return;
+
+    const timer = setTimeout(() => setMessage(null), 4000);
+    return () => clearTimeout(timer);
+  }, [message]);
 
   const openAddDish = () => {
     setNewName('');
@@ -105,34 +117,36 @@ export default function DishScreen({ items, setItems, dishes, setDishes }) {
       })),
     };
     setDishes((prev) => [...prev, dish]);
-    setMessage(`${name} added to Dishes.`);
+    setMessage({ text: `${name} added to Dishes.` });
     setDialog(null);
   };
 
   const openDialog = (dish, nextDialog) => {
     setSelectedDish(dish);
+    setCookCount(1);
     setError('');
     setDialog(nextDialog);
   };
 
+  const batchShortages = dialog === 'cook'
+    ? unavailableIngredients(selectedDish, items, cookCount)
+    : [];
+  const cannotCookBatch = batchShortages.length > 0;
+
   const cookDish = () => {
-    const missing = unavailableIngredients(selectedDish, items);
-    if (missing.length) {
-      setError(`Not enough ingredients: ${missing.map((item) => item.name).join(', ')}.`);
-      return;
-    }
+    if (cannotCookBatch) return;
 
     setItems((prev) => {
       // Recheck the latest shared inventory before deducting any quantities.
-      if (unavailableIngredients(selectedDish, prev).length) return prev;
+      if (unavailableIngredients(selectedDish, prev, cookCount).length) return prev;
       return prev.map((item) => {
         const required = selectedDish.ingredients.find((entry) => entry.id === item.id);
         return required
-          ? { ...item, stock: Number((item.stock - required.quantity).toFixed(6)) }
+          ? { ...item, stock: Number((item.stock - batchQuantity(required.quantity, cookCount)).toFixed(6)) }
           : item;
       });
     });
-    setMessage(`${selectedDish.name} cooked! Ingredients have been deducted from inventory.`);
+    setMessage({ text: `Cooked ${cookCount} × ${selectedDish.name}. Inventory updated.` });
     setDialog(null);
   };
 
@@ -145,15 +159,6 @@ export default function DishScreen({ items, setItems, dishes, setDishes }) {
           <Text style={styles.buttonLabel}>Add Dish</Text>
         </Pressable>
       </View>
-      {message ? (
-        <View style={styles.success}>
-          <Text style={styles.successText} accessibilityLiveRegion="polite">{message}</Text>
-          <Pressable onPress={() => setMessage('')} accessibilityRole="button"
-            accessibilityLabel="Dismiss cooking confirmation" hitSlop={10}>
-            <Feather name="x" size={20} color={COLORS.text} />
-          </Pressable>
-        </View>
-      ) : null}
       <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
         {dishes.map((dish) => {
           const missing = unavailableIngredients(dish, items);
@@ -185,6 +190,15 @@ export default function DishScreen({ items, setItems, dishes, setDishes }) {
           );
         })}
       </ScrollView>
+      {message ? (
+        <View style={styles.success} pointerEvents="box-none">
+          <Text style={styles.successText} accessibilityLiveRegion="polite">{message.text}</Text>
+          <Pressable onPress={() => setMessage(null)} accessibilityRole="button"
+            accessibilityLabel="Dismiss confirmation" hitSlop={10}>
+            <Feather name="x" size={20} color={COLORS.surface} />
+          </Pressable>
+        </View>
+      ) : null}
       <Modal visible={dialog !== null} transparent animationType="fade" onRequestClose={() => setDialog(null)}>
         <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modal}>
@@ -260,16 +274,44 @@ export default function DishScreen({ items, setItems, dishes, setDishes }) {
               )}
               {dialog === 'cook' && (
                 <>
-                  <Text style={styles.description}>
-                    Cook one dish? The required ingredients will be deducted from your inventory.
-                  </Text>
-                  {error ? <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text> : null}
+                  <View style={styles.quantityRow}>
+                    <Text style={[styles.label, styles.quantityLabel]}>Servings</Text>
+                    <View style={styles.stepper}>
+                      <Pressable style={styles.stepButton} accessibilityRole="button"
+                        accessibilityLabel="Decrease servings" disabled={cookCount === 1}
+                        accessibilityState={{ disabled: cookCount === 1 }}
+                        onPress={() => setCookCount((count) => Math.max(1, count - 1))}>
+                        <Feather name="minus" size={18} color={cookCount === 1 ? COLORS.secondaryText : COLORS.text} />
+                      </Pressable>
+                      <Text style={styles.count} accessibilityLiveRegion="polite">{cookCount}</Text>
+                      <Pressable style={styles.stepButton} accessibilityRole="button"
+                        accessibilityLabel="Increase servings"
+                        onPress={() => setCookCount((count) => count + 1)}>
+                        <Feather name="plus" size={18} color={COLORS.text} />
+                      </Pressable>
+                    </View>
+                  </View>
+                  <Text style={styles.label}>Ingredients needed</Text>
+                  {selectedDish.ingredients.map((ingredient) => (
+                    <Text key={ingredient.id} style={styles.ingredient}>
+                      {ingredient.name}: {batchQuantity(ingredient.quantity, cookCount)} {ingredient.unit}
+                    </Text>
+                  ))}
+                  {cannotCookBatch && (
+                    <Text style={styles.error} accessibilityLiveRegion="polite">
+                      Not enough ingredients: {batchShortages.map((item) => item.name).join(', ')}.
+                    </Text>
+                  )}
                   <View style={styles.actions}>
                     <Pressable style={styles.outline} onPress={() => setDialog(null)} accessibilityRole="button">
                       <Text style={styles.outlineLabel}>Cancel</Text>
                     </Pressable>
-                    <Pressable style={styles.button} onPress={() => load('cook',cookDish)} accessibilityRole="button">
-                      {loading === 'cook' ? <ActivityIndicator color="white"/> : <Text style={styles.buttonLabel}>Confirm Cook</Text>}
+                    <Pressable style={[styles.button, cannotCookBatch && styles.disabledButton]}
+                      onPress={cookDish} disabled={cannotCookBatch} accessibilityRole="button"
+                      accessibilityState={{ disabled: cannotCookBatch }}>
+                      <Text style={[styles.buttonLabel, cannotCookBatch && styles.disabledLabel]}>
+                        {cookCount === 1 ? 'Confirm Cook' : `Cook ${cookCount} servings`}
+                      </Text>
                     </Pressable>
                   </View>
                 </>
@@ -307,8 +349,18 @@ const styles = StyleSheet.create({
   disabledButton: { backgroundColor: COLORS.border },
   disabledLabel: { color: COLORS.secondaryText },
   error: { fontSize: 13, color: COLORS.lowStock, lineHeight: 19, marginTop: 10 },
-  success: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 12, backgroundColor: COLORS.primaryTint, marginBottom: 12 },
-  successText: { flex: 1, color: COLORS.text, fontSize: 14, lineHeight: 20 },
+  quantityRow: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16,
+  },
+  quantityLabel: { marginBottom: 0 },
+  stepper: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: COLORS.border, borderRadius: 8 },
+  stepButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  count: { minWidth: 32, textAlign: 'center', fontWeight: '700', color: COLORS.text },
+  success: {
+    position: 'absolute', left: 16, right: 16, bottom: 16, zIndex: 1,
+    flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 12, backgroundColor: '#1F2937',
+  },
+  successText: { flex: 1, color: COLORS.surface, fontSize: 14, lineHeight: 20 },
   overlay: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.35)', justifyContent: 'center', padding: 28 },
   modal: { backgroundColor: COLORS.surface, borderRadius: 16, padding: 16, maxHeight: '85%', width: '100%', maxWidth: 420, alignSelf: 'center' },
   modalHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16 },

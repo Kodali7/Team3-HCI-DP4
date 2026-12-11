@@ -6,7 +6,6 @@ import { ActivityIndicator, TouchableOpacity as Pressable } from 'react-native';
 import UnitDropdown from '../components/UnitDropdown';
 
 export default function InventoryScreen({ items, setItems, restock = false, onViewRestock }) {
-  const [message, setMessage] = useState(null);
   const [stockNotice, setStockNotice] = useState(null);
   const [editing, setEditing] = useState(null);
   const [stockInput, setStockInput] = useState('');
@@ -19,13 +18,6 @@ export default function InventoryScreen({ items, setItems, restock = false, onVi
   const [newStock, setNewStock] = useState('');
   const [newMin, setNewMin] = useState('');
   const [addError, setAddError] = useState('');
-  const[toast,setToast] = useState('');
-  // hide the toast after 2 seconds
-  useEffect(() => {
-    if(!toast)return;
-    const timer = setTimeout(() => setToast(''),2000);
-    return () => clearTimeout(timer);
-  },[toast]);
   const[loading,setLoading] = useState('');
   // spin the button for a bit, then actually do the thing
   const load = (name,action) => {
@@ -34,16 +26,12 @@ export default function InventoryScreen({ items, setItems, restock = false, onVi
     setTimeout(() => {setLoading('');action();},600);
   };
 
-  // Hide the confirmation banner a few seconds after each change
-  useEffect(() => {
-    if (!message) return;
-    const timer = setTimeout(() => setMessage(null), 3000);
-    return () => clearTimeout(timer);
-  }, [message]);
   useEffect(() => {
     if (!stockNotice) return;
 
-    const timer = setTimeout(() => setStockNotice(null), 4000);
+    const duration = stockNotice.low ? 6000 : 4000;
+
+    const timer = setTimeout(() => setStockNotice(null), duration);
     return () => clearTimeout(timer);
   }, [stockNotice]);
   const updateItem = (id, changes) => {
@@ -52,7 +40,7 @@ export default function InventoryScreen({ items, setItems, restock = false, onVi
 
   const showStockChange = (item, stock, min) => {
     if (stock < min && item.stock >= item.min) {
-      setMessage(`${item.name} was added to the Restock List`);
+      setStockNotice({ text: `${item.name} was added to the Restock List`, low: true });
     }
   };
 
@@ -63,9 +51,10 @@ export default function InventoryScreen({ items, setItems, restock = false, onVi
     const action = direction > 0 ? 'Added' : 'Used';
 
     updateItem(item.id, { stock });
-    showStockChange(item, stock, item.min);
+    const low = item.stock >= item.min && stock < item.min;
 
     setStockNotice({
+      low,
       text: `${action} ${item.amount} ${item.unit} of ${item.name}. ` +
         `Current stock: ${stock} ${item.unit}.`,
     });
@@ -149,7 +138,7 @@ export default function InventoryScreen({ items, setItems, restock = false, onVi
     setToast(`${name} added to inventory`);
 
     if (stock < min) {
-      setMessage(`${name} was added to the Restock List`);
+      setStockNotice({ text: `${name} was added to the Restock List`, low: true });
     }
   };
 
@@ -197,19 +186,6 @@ export default function InventoryScreen({ items, setItems, restock = false, onVi
           </Pressable>
         )}
       </View>
-      {message && (
-        <Pressable style={styles.banner} onPress={onViewRestock} accessibilityRole="button"
-          accessibilityLabel={`${message}. View Restock List`}>
-          <Text style={styles.bannerText} accessibilityLiveRegion="polite">{message} · View →</Text>
-        </Pressable>
-      )}{stockNotice && (
-        <View style={styles.stockNotice}>
-          <Feather name="check-circle" size={18} color={COLORS.text} />
-          <Text style={styles.stockNoticeText} accessibilityLiveRegion="polite">
-            {stockNotice.text}
-          </Text>
-        </View>
-      )}
       <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
         {restock && visibleItems.length === 0 && (
           <Text style={styles.emptyText}>All ingredients meet their minimum stock levels.</Text>
@@ -272,7 +248,19 @@ export default function InventoryScreen({ items, setItems, restock = false, onVi
           );
         })}
       </ScrollView>
-      {toast !== ''&&<Text style={styles.toast}>{toast}</Text>}
+      {stockNotice && (
+        <View style={[styles.stockNotice, stockNotice.low && styles.lowNotice]} pointerEvents="box-none">
+          <Feather name={stockNotice.low ? 'alert-circle' : 'check-circle'} size={18} color={COLORS.surface} />
+          <Text style={styles.stockNoticeText} accessibilityLiveRegion="polite">
+            {stockNotice.text}
+          </Text>
+          {stockNotice.low && onViewRestock && (
+            <Pressable onPress={onViewRestock} accessibilityRole="button">
+              <Text style={styles.restockLink}>View Restock List</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
       <Modal visible={adding} transparent animationType="fade" onRequestClose={() => setAdding(false)}>
         <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={[styles.modal, styles.formModal]}>
@@ -382,21 +370,6 @@ const styles = StyleSheet.create({
     color: COLORS.text,
     marginBottom: 22,
   },
-  banner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: COLORS.lowStockTint,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    marginBottom: 12,
-  },
-  bannerText: {
-    fontSize: 13,
-    color: COLORS.lowStock,
-    flexShrink: 1,
-  },
   list: {
     paddingBottom: 120,
   },
@@ -444,20 +417,30 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   stockNotice: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    bottom: 16,
+    zIndex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginHorizontal: 16,
-    marginBottom: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 8,
-    backgroundColor: COLORS.primaryTint,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: '#1F2937',
+  },
+  lowNotice: {
+    backgroundColor: '#991B1B',
   },
   stockNoticeText: {
     flex: 1,
-    color: COLORS.text,
+    color: COLORS.surface,
     fontWeight: '600',
+  },
+  restockLink: {
+    color: COLORS.surface,
+    fontWeight: '600',
+    textDecorationLine: 'underline',
   },
   cardBottom: {
     flexDirection: 'row',
@@ -582,5 +565,4 @@ const styles = StyleSheet.create({
     color: COLORS.surface,
     fontWeight: '600',
   },
-  toast:{position:'absolute',bottom:110,alignSelf:'center',backgroundColor:'#1F2937',color:'white',fontWeight:'600',paddingVertical:10,paddingHorizontal:16,borderRadius:20,overflow:'hidden'},
 });
