@@ -55,6 +55,7 @@ export default function InventoryScreen({ items, setItems, restock = false, onVi
 
     setStockNotice({
       low,
+      type: direction > 0 ? 'add': 'use',
       text: `${action} ${item.amount} ${item.unit} of ${item.name}. ` +
         `Current stock: ${stock} ${item.unit}.`,
     });
@@ -249,7 +250,7 @@ export default function InventoryScreen({ items, setItems, restock = false, onVi
         })}
       </ScrollView>
       {stockNotice && (
-        <View style={[styles.stockNotice, stockNotice.low && styles.lowNotice]} pointerEvents="box-none">
+        <View style={[styles.stockNotice, stockNotice.type === 'add' && styles.addNotice, stockNotice.type === 'use' && styles.useNotice, stockNotice.low && styles.lowNotice]} pointerEvents="box-none">
           <Feather name={stockNotice.low ? 'alert-circle' : 'check-circle'} size={18} color={COLORS.surface} />
           <Text style={styles.stockNoticeText} accessibilityLiveRegion="polite">
             {stockNotice.text}
@@ -420,7 +421,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 16,
     right: 16,
-    bottom: 16,
+    top: 60,
     zIndex: 1,
     flexDirection: 'row',
     alignItems: 'center',
@@ -428,6 +429,12 @@ const styles = StyleSheet.create({
     padding: 12,
     borderRadius: 12,
     backgroundColor: '#1F2937',
+  },
+  addNotice: {
+    backgroundColor: '#5ec686',
+  },
+  useNotice: {
+    backgroundColor: '#a64545',
   },
   lowNotice: {
     backgroundColor: '#991B1B',
